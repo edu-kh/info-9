@@ -434,7 +434,7 @@ function photoState(state) {   // '', 'busy' or 'done'
   if (state) b.classList.add(state);
   b.disabled = state === 'busy';
   $('photoLabel').textContent =
-    state === 'busy' ? 'កំពុងផ្ទុកឡើង...' : state === 'done' ? 'ផ្ទុកឡើងរួចរាល់' : 'សំបុត្រកំណើត';
+    state === 'busy' ? 'សូមរង់ចាំ...' : state === 'done' ? 'រួចរាល់' : 'សំបុត្រកំណើត';
   if (state === 'done') photoTimer = setTimeout(() => photoState(''), 2500);
 }
 
