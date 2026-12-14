@@ -188,11 +188,16 @@ select {
 #studentList li:hover .st-go { background:var(--brand); color:#fff; transform:translateX(3px); }
 @keyframes rise { from { opacity:0; transform:translateY(10px); } }
 @media (prefers-reduced-motion:reduce) { #studentList li { animation:none; } }
+#photo { cursor:zoom-in; }
+#zoom { position:fixed; inset:0; z-index:20; overflow:auto; display:flex; background:rgba(2,6,23,.92); cursor:zoom-out; }
+#zoom.hidden { display:none; }
+#zoom img { margin:auto; max-width:100%; max-height:100%; }
 </style>
 </head>
 <body>
 <div id="loader"><div class="spin"></div></div>
 <div id="toast"></div>
+<div id="zoom" class="hidden"><img id="zoomImg" alt="សំបុត្រកំណើត"></div>
 <header>
   <div class="logo-row" aria-hidden="true"><i></i></div>
   <h1>ពិនិត្យ និងកែប្រែព័ត៌មានសិស្ស</h1>
@@ -205,7 +210,7 @@ select {
       <select id="classSel"><option value="">-- ជ្រើសរើសថ្នាក់ --</option></select>
     </div>
     <div class="card hidden" id="listCard">
-      <div class="list-head"><span>បញ្ជីឈ្មោះសិស្សសរុប</span><span id="count"></span></div>
+      <div class="list-head"><span>បញ្ជីឈ្មោះសិស្ស</span><span id="count"></span></div>
       <ul class="list" id="studentList"></ul>
     </div>
   </section>
@@ -320,7 +325,7 @@ select {
     photoState('');
     const img = $('photo');
     img.style.display = s.photo ? 'block' : 'none';
-    img.src = s.photo || '';
+    img.src = sharp(s.photo);
     const box = $('formFields'); box.innerHTML = '';
 
         s.fields.forEach(f => {
@@ -374,7 +379,8 @@ function fileToBase64(file) {
   });
 }
 
-async function shrinkToJpegBase64(file, max, quality) {
+// Keeps as much detail as fits under the server limit (3,000,000 characters)
+async function shrinkToJpegBase64(file, max, quality, limit = 2900000) {
   let source, w, h;
   try {
     source = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -391,14 +397,24 @@ async function shrinkToJpegBase64(file, max, quality) {
       w = source.naturalWidth; h = source.naturalHeight;
     } finally { URL.revokeObjectURL(url); }
   }
-  const s = Math.min(1, max / Math.max(w, h));
+  let s = Math.min(1, max / Math.max(w, h)), out;
   const c = document.createElement('canvas');
-  c.width = Math.round(w * s); c.height = Math.round(h * s);
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(source, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', quality).split(',')[1];
+  do {
+    c.width = Math.round(w * s); c.height = Math.round(h * s);
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(source, 0, 0, c.width, c.height);
+    out = c.toDataURL('image/jpeg', quality).split(',')[1];
+    s *= 0.9;                                   // too big: try a little smaller
+  } while (out.length > limit);
+  return out;
 }
+
+// ask Google Drive thumbnails for a large version
+function sharp(url) { return (url || '').replace(/([?&]sz=)[whs]\d+/, '$1w2400'); }
+$('photo').onclick = () => { $('zoomImg').src = $('photo').src; $('zoom').classList.remove('hidden'); };
+$('zoom').onclick = () => $('zoom').classList.add('hidden');
 
 $('photoBtn').onclick = e => {
   const b = $('photoBtn'), r = b.getBoundingClientRect(), d = r.width;
@@ -418,7 +434,7 @@ function photoState(state) {   // '', 'busy' or 'done'
   if (state) b.classList.add(state);
   b.disabled = state === 'busy';
   $('photoLabel').textContent =
-    state === 'busy' ? 'សូមរង់ចាំ...' : state === 'done' ? 'រួចរាល់' : 'សំបុត្រកំណើត';
+    state === 'busy' ? 'កំពុងផ្ទុកឡើង...' : state === 'done' ? 'ផ្ទុកឡើងរួចរាល់' : 'សំបុត្រកំណើត';
   if (state === 'done') photoTimer = setTimeout(() => photoState(''), 2500);
 }
 
@@ -429,7 +445,7 @@ $('photoFile').onchange = async () => {
     photoState('busy');
     let b64;
     try {
-      b64 = await shrinkToJpegBase64(f, 800, 0.85);
+      b64 = await shrinkToJpegBase64(f, 2400, 0.92);
     } catch (e) {
       // fallback: send the original if it is a small JPEG
       const isJpeg = /jpe?g/i.test(f.type) || /\.jpe?g$/i.test(f.name);
@@ -440,11 +456,11 @@ $('photoFile').onchange = async () => {
       action: 'photo', row: current.row, cls: $('classSel').value,
       pin: $('pin').value, image: b64
     });
-    if (!res.ok) { toast(res.message || 'សូមពិនិត្យឡើងវិញ'); return; }
+    if (!res.ok) { toast(res.message || 'ផ្ទុកឡើងមិនបាន'); return; }
     current.photo = res.student.photo;
     const img = $('photo');
     img.style.display = 'block';
-    img.src = current.photo + '&t=' + Date.now();
+    img.src = sharp(current.photo) + '&t=' + Date.now();
     photoState('done');
     toast('បានប្តូររូបភាពដោយជោគជ័យ ✓');
   } catch (e) {
