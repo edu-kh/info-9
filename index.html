@@ -187,11 +187,22 @@ select {
 }
 #studentList li:hover .st-go { background:var(--brand); color:#fff; transform:translateX(3px); }
 @keyframes rise { from { opacity:0; transform:translateY(10px); } }
-@media (prefers-reduced-motion:reduce) { #studentList li { animation:none; } }
 #photo { cursor:zoom-in; }
-#zoom { position:fixed; inset:0; z-index:20; overflow:auto; display:flex; background:rgba(2,6,23,.92); cursor:zoom-out; }
-#zoom.hidden { display:none; }
-#zoom img { margin:auto; max-width:100%; max-height:100%; }
+:root { --pw:min(608px,50vw); }                 /* panel width */
+
+#zoom {
+  position:fixed; top:var(--hh); right:0; bottom:0; width:var(--pw); z-index:6;
+  overflow:auto; padding:12px; background:#0f172a; cursor:zoom-out;
+  box-shadow:-8px 0 24px rgba(0,0,0,.25);
+  transform:translateX(0); transition:transform .3s ease, visibility .3s;
+}
+#zoom.hidden { display:block; transform:translateX(100%); visibility:hidden; }   /* slides out to the right */
+#zoom img { display:block; width:100%; height:auto; border-radius:10px; background:#fff; }
+
+/* push the card to the left so it stays visible */
+main { transition:max-width .3s ease; }
+body.zoomed main { margin:0; max-width:calc(100vw - var(--pw)); }
+@media (prefers-reduced-motion:reduce) { #zoom, main { transition:none; } }
 </style>
 </head>
 <body>
@@ -413,9 +424,12 @@ async function shrinkToJpegBase64(file, max, quality, limit = 2900000) {
 
 // ask Google Drive thumbnails for a large version
 function sharp(url) { return (url || '').replace(/([?&]sz=)[whs]\d+/, '$1w2400'); }
-$('photo').onclick = () => { $('zoomImg').src = $('photo').src; $('zoom').classList.remove('hidden'); };
-$('zoom').onclick = () => $('zoom').classList.add('hidden');
-
+function setZoom(on) {
+  $('zoom').classList.toggle('hidden', !on);
+  document.body.classList.toggle('zoomed', on);
+}
+$('photo').onclick = () => { $('zoomImg').src = $('photo').src; setZoom(true); };
+$('zoom').onclick = () => setZoom(false);
 $('photoBtn').onclick = e => {
   const b = $('photoBtn'), r = b.getBoundingClientRect(), d = r.width;
   const x = e.clientX ? e.clientX - r.left : r.width / 2;
@@ -424,6 +438,11 @@ $('photoBtn').onclick = e => {
   dot.style.cssText = `width:${d}px;height:${d}px;left:${x - d / 2}px;top:${y - d / 2}px`;
   b.appendChild(dot); setTimeout(() => dot.remove(), 600);
   $('photoFile').click();
+};
+$('backBtn').onclick = () => {
+  setZoom(false);
+  $('detailView').classList.add('hidden');
+  $('listView').classList.remove('hidden');
 };
 
 let photoTimer;
